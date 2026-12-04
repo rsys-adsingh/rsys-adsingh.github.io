@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="800" viewBox="0 0 1440 800">
+<title>Cache domains and thread models</title><desc>Cache sharing and execution topology affect locality and throughput</desc>
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#0b1220"/><stop offset="1" stop-color="#1e293b"/></linearGradient><style>
+.h{font:700 34px system-ui;fill:#f8fafc}.sub{font:18px system-ui;fill:#cbd5e1}.t{font:600 20px system-ui;fill:#f8fafc}.s{font:16px system-ui;fill:#e2e8f0}.box{stroke:#94a3b8;stroke-width:2;rx:15}
+</style></defs>
+<rect width="100%" height="100%" rx="24" fill="url(#bg)"/><text x="55" y="60" class="h">Cache domains and thread models</text><text x="55" y="95" class="sub">Cache sharing and execution topology affect locality and throughput</text><rect x="55" y="145" width="640" height="600" fill="#351b14" stroke="#fb923c" class="box"/><text x="90" y="190" class="t">AMD • Zen 5</text>
+<rect x="95" y="225" width="560" height="105" fill="#9a3412" class="box"/><text x="130" y="270" class="t">Each core: L1I + L1D • 1 MB L2</text><text x="130" y="305" class="s">L1/L2 are private to each core</text>
+<rect x="95" y="365" width="260" height="115" fill="#7c2d12" class="box"/><text x="130" y="410" class="t">CCD 0</text><text x="130" y="450" class="s">8 cores share 32 MB L3</text>
+<rect x="395" y="365" width="260" height="115" fill="#7c2d12" class="box"/><text x="430" y="410" class="t">CCD 1</text><text x="430" y="450" class="s">8 cores share 32 MB L3</text>
+<rect x="95" y="520" width="560" height="160" fill="#7f1d1d" class="box"/><text x="130" y="570" class="t">SMT • 2 threads per core</text><text x="130" y="610" class="s">16 cores / 32 hardware threads</text><text x="130" y="650" class="s">Thread siblings share core execution resources</text>
+<rect x="745" y="145" width="640" height="600" fill="#14233e" stroke="#38bdf8" class="box"/><text x="780" y="190" class="t">Intel • Arrow Lake</text>
+<rect x="785" y="225" width="560" height="105" fill="#1d4ed8" class="box"/><text x="820" y="270" class="t">P-core: private L1 and 3 MB L2</text><text x="820" y="305" class="s">E-core cache topology is different</text>
+<rect x="785" y="365" width="260" height="115" fill="#1e40af" class="box"/><text x="820" y="410" class="t">8 Lion Cove P</text><text x="820" y="450" class="s">Performance cores</text>
+<rect x="1085" y="365" width="260" height="115" fill="#1e40af" class="box"/><text x="1120" y="410" class="t">16 Skymont E</text><text x="1120" y="450" class="s">Efficiency cores</text>
+<rect x="785" y="520" width="560" height="160" fill="#164e63" class="box"/><text x="820" y="570" class="t">No P-core Hyper-Threading</text><text x="820" y="610" class="s">24 physical cores / 24 threads</text><text x="820" y="650" class="s">E-cores are independent cores, not SMT siblings</text>
+<text x="55" y="776" class="s" style="font-size:13px;fill:#94a3b8">Original conceptual diagram by Aditya Kumar Singh • not to scale</text></svg>
