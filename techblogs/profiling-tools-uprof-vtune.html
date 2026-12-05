@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Profiling Tools: AMD uProf vs Intel VTune | Aditya Kumar Singh</title>
+<meta content="A practical systems-performance guide to AMD uProf and Intel VTune Profiler: sampling, hardware counters, hotspots, memory, threading, power, and repeatable profiling methodology." name="description"/>
+<link href="assets/article.css?v=20261205-profilers" rel="stylesheet"/>
+<link href="assets/cpu-gpu.css" rel="stylesheet"/>
+<link href="https://rsys-adsingh.github.io/techblogs/profiling-tools-uprof-vtune.html" rel="canonical"/><meta content="article" property="og:type"/><meta content="Profiling Tools: AMD uProf vs Intel VTune Profiler" property="og:title"/><meta content="A practical systems-performance guide to AMD uProf and Intel VTune Profiler: sampling, hardware counters, hotspots, memory, threading, power, and repeatable profiling methodology." property="og:description"/><meta content="https://rsys-adsingh.github.io/techblogs/profiling-tools-uprof-vtune.html" property="og:url"/></head>
+<body>
+<nav aria-label="Main navigation"><div class="nav-inner"><a class="brand" href="../index.html">ADITYA SINGH</a><div class="nav-links"><a href="../index.html">Home</a><a href="../studyresources.html">Resources</a><a aria-current="page" class="active" href="../techblogs.html">TechBlogs</a><a class="cv" href="../Aditya_Singh_Resume.pdf" rel="noopener noreferrer" target="_blank">Download CV</a></div></div></nav>
+<main class="article-wrap">
+<header class="article-hero">
+<p class="eyebrow">PERFORMANCE ENGINEERING / TOOLING</p>
+<h1>Profiling Tools: AMD uProf vs Intel VTune Profiler</h1>
+<p class="article-subtitle">From hotspots to hardware behavior: a practical guide to measuring, interpreting, and improving software performance on modern CPUs.</p>
+<div class="article-meta"><span>Systems &amp; CPU Performance</span><span>Technical deep dive</span></div>
+</header>
+<figure class="hero-figure"><img alt="Repeatable performance profiling workflow: workload, profile, analyze, tune" src="assets/profiling-workflow.svg"/><figcaption>Profiling is an iterative experiment: reproduce, measure, interpret, change one variable, and measure again.</figcaption></figure>
+<nav aria-label="Table of contents" class="toc"><h2>In this article</h2><ol>
+<li><a href="#why-profile">Why profiling matters</a></li><li><a href="#tool-overview">Meet the tools</a></li><li><a href="#how-data">How profilers collect data</a></li><li><a href="#uProf">AMD uProf</a></li><li><a href="#vtune">Intel VTune Profiler</a></li><li><a href="#comparison">Feature comparison</a></li><li><a href="#workflow">A repeatable profiling workflow</a></li><li><a href="#signals">Reading performance signals</a></li><li><a href="#linux-lab">Linux hands-on lab</a></li><li><a href="#pitfalls">Common mistakes</a></li><li><a href="#sample-snapshot">Sample snapshot and flame graphs</a></li><li><a href="#conclusion">Conclusion</a></li><li><a href="#references">References</a></li>
+</ol></nav>
+<section id="why-profile"><h2>1. Why profiling matters</h2>
+<p>Optimizing software without measurement is often guesswork. A function that looks expensive in source code may consume little runtime, while a compact loop can dominate execution because it runs billions of times, stalls on memory, or scales poorly across threads.</p>
+<p>A profiler helps answer questions such as:</p><ul><li>Which functions, source lines, or instructions consume the most sampled CPU time?</li><li>Is the workload limited by computation, memory latency, bandwidth, synchronization, or I/O?</li><li>Are all threads doing useful work—or spending time waiting?</li><li>Does an optimization improve elapsed time, energy, and throughput under the same conditions?</li></ul>
+<p><strong>Profiling is not benchmarking.</strong> A benchmark tells you how fast a defined workload ran. A profiler helps explain where time and resources went. Use both: benchmark first, profile to form a hypothesis, then benchmark the change.</p>
+</section>
+<section id="tool-overview"><h2>2. Meet the tools</h2>
+<div class="two-col">
+<div class="info-card"><h3><a href="https://www.amd.com/en/developer/uprof.html" rel="noopener" target="_blank">AMD uProf</a></h3><p>AMD's performance-analysis suite for x86 applications and supported AMD accelerator workloads. It includes CPU hotspot and microarchitecture analysis, system metrics, power analysis, and command-line workflows.</p><p class="small-note">Useful for understanding AMD Zen CPU behavior, platform performance, and power characteristics.</p></div>
+<div class="info-card"><h3><a href="https://www.intel.com/content/www/us/en/docs/vtune-profiler/user-guide/2026-1/overview.html" rel="noopener" target="_blank">Intel VTune Profiler</a></h3><p>Intel's performance profiler for serial and multithreaded applications across CPU and supported GPU/heterogeneous workloads. It offers hotspot, threading, memory-access, microarchitecture, and platform-oriented analyses.</p><p class="small-note">Useful for locating bottlenecks and assessing how applications use available Intel platform resources.</p></div>
+</div>
+<p>Both are professional profilers, not merely stopwatch utilities. They combine software-level views—process, module, function, source line, call stack—with hardware and operating-system evidence where supported.</p>
+</section>
+<section id="how-data"><h2>3. How profilers collect data</h2>
+<figure><img alt="Sampling snapshots compared with tracing event timelines" src="assets/sampling-vs-tracing.svg"/><figcaption>Sampling and tracing answer different questions. Choose the collection method that fits the hypothesis.</figcaption></figure>
+<h3>Sampling</h3><p>A sampling profiler periodically interrupts or observes execution and records the current instruction, call stack, thread, or selected event. Repeated samples estimate where execution activity accumulates. Sampling is typically lower overhead than recording every event, but it is statistical: short events can be missed, and a sample is not automatically proof of causation.</p>
+<h3>Timer-based sampling</h3><p>The operating system timer periodically captures execution. It is broadly useful for locating hotspots and can work across a range of compatible CPUs. It generally answers “where was the application spending time?” rather than “which exact hardware event caused the stall?”</p>
+<h3>Hardware event-based sampling</h3><p>Performance Monitoring Counters (PMCs) count processor events such as retired instructions, cycles, cache-related events, branch behavior, or selected pipeline conditions. A profiler can sample when a counter overflows or reaches a configured threshold. Event availability and semantics vary by CPU generation and vendor.</p>
+<h3>Instruction-Based Sampling (IBS)</h3><p>On supported AMD processors, IBS provides instruction-oriented sampling facilities that can capture more precise execution and memory-operation information than a simple timer sample. The exact data depends on the IBS mode, CPU generation, kernel support, and configuration.</p>
+<h3>Tracing</h3><p>Tracing records events over time—such as scheduling, thread state transitions, runtime calls, or selected OS events. It can reveal ordering and waits, but detailed traces may generate large data volumes and add overhead. Start with a narrow trace window.</p>
+</section>
+<section id="uProf"><h2>4. AMD uProf: investigating an AMD system</h2>
+<p>uProf provides GUI and command-line workflows. The major analysis families include:</p>
+<ul><li><strong>Hotspots:</strong> identify functions and call paths that account for sampled activity.</li><li><strong>Microarchitecture analysis:</strong> use hardware event data to investigate execution efficiency, cache and branch behavior, and other processor-specific signals.</li><li><strong>System analysis:</strong> observe platform metrics such as IPC and memory bandwidth, using supported system-analysis interfaces.</li><li><strong>Power analysis:</strong> examine power and thermal behavior where supported.</li><li><strong>Threading and tracing:</strong> investigate concurrency, thread state, and supported runtime/OS events.</li><li><strong>GPU and heterogeneous analysis:</strong> explore supported AMD Instinct/ROCm workloads and platform behavior; capabilities vary by version and OS.</li></ul>
+<h3>uProf collection model</h3><p>For CPU profiling, uProf can use timer-based profiling, event-based profiling (EBP), and AMD IBS-based collection, subject to CPU and operating-system support. EBP and IBS are not universal x86 features: confirm the target processor, kernel, driver/permissions, and uProf release notes before planning a session.</p>
+<h3>Command-line workflow</h3><p>uProf exposes command-line tools for repeatable collection and system analysis. The exact executable, arguments, profile types, and report options change across releases; use the installed version's help and the matching user guide rather than copying an old command blindly.</p>
+<pre><code># First inspect the installed CLI's options
+AMDuProfCLI --help
+
+# Inspect system-analysis CLI options (name can vary by package/version)
+AMDuProfPcm --help
+
+# A reproducible launch profile is typically configured with:
+# target executable + arguments + profile type + output directory</code></pre>
+<p>For unattended or regression workflows, script the collection and archive the tool version, system configuration, command line, raw data, and exported report together.</p>
+</section>
+<section id="vtune"><h2>5. Intel VTune Profiler: investigating an Intel system</h2>
+<p>VTune provides analysis types designed around common performance questions:</p>
+<ul><li><strong>Hotspots:</strong> locate expensive functions and call paths.</li><li><strong>CPU microarchitecture / performance exploration:</strong> examine how execution uses CPU resources and investigate categories such as front-end, speculation, core-bound, and memory-bound behavior where supported.</li><li><strong>Threading:</strong> identify poor utilization, synchronization contention, and time spent waiting.</li><li><strong>Memory access:</strong> investigate memory-access patterns and supported bandwidth/latency indicators.</li><li><strong>GPU and heterogeneous analysis:</strong> assess supported GPU activity and host-to-device interaction.</li><li><strong>Platform and I/O views:</strong> understand system activity, waits, and relevant platform behavior.</li></ul>
+<h3>Collection workflow</h3><p>VTune supports GUI and command-line collection, local or remote targets, and workflows for native, managed, and threaded applications. A typical CLI workflow selects an analysis type, runs a target, and stores a result directory for later inspection.</p>
+<pre><code># Inspect the installed VTune command-line interface
+vtune -help
+
+# List available analysis types in the installed version
+vtune -help collect
+
+# General pattern (analysis name/options differ by release):
+vtune -collect &lt;analysis-type&gt; -- ./your_app arg1 arg2</code></pre>
+<p>Use the current VTune documentation and <code>vtune -help</code> for valid analysis names and options. Do not assume a command from an older VTune Amplifier release is identical to today's VTune Profiler.</p>
+</section>
+<section id="comparison"><h2>6. AMD uProf vs Intel VTune Profiler</h2>
+<div class="table-wrap"><table><thead><tr><th>Dimension</th><th>AMD uProf</th><th>Intel VTune Profiler</th></tr></thead><tbody>
+<tr><td>Primary focus</td><td>Performance and power analysis; AMD CPU/accelerator-aware investigations</td><td>Application performance analysis across CPU, threading, memory, and supported GPU workloads</td></tr>
+<tr><td>Hotspot profiling</td><td>Timer, event-based, and supported IBS collection</td><td>Sampling-based hotspot and supported hardware-event analyses</td></tr>
+<tr><td>Microarchitecture data</td><td>AMD PMCs, IBS, and architecture-specific metrics</td><td>Intel PMU events and Intel-specific performance analysis metrics</td></tr>
+<tr><td>System metrics</td><td>System analysis including IPC and memory bandwidth with supported tools</td><td>Platform/system views and memory/threading analyses, depending on target</td></tr>
+<tr><td>Power</td><td>Dedicated power profiling capabilities on supported platforms</td><td>Power/energy-related analysis depends on platform, drivers, and available metrics</td></tr>
+<tr><td>Threading</td><td>Threading/concurrency and supported runtime tracing features</td><td>Threading analysis emphasizes utilization, waits, and synchronization</td></tr>
+<tr><td>GPU</td><td>Supported AMD GPU/ROCm and Instinct workflows</td><td>Supported Intel GPU and heterogeneous workflows</td></tr>
+<tr><td>Operating systems</td><td>Windows, Linux, and selected FreeBSD CLI/system workflows; feature matrix varies</td><td>Windows and Linux; feature support varies by analysis and platform</td></tr>
+<tr><td>Best practice</td><td>Use the release guide and target CPU's supported event matrix</td><td>Use the installed version's analysis guidance and target platform support</td></tr>
+</tbody></table></div>
+<p><strong>Important:</strong> This is a workflow comparison, not a claim that one profiler is universally better. Feature parity, metric names, event definitions, and supported operating systems are release- and hardware-dependent. A fair tool comparison must use the same workload, compiler, binary, input, run conditions, and measurement goal.</p>
+</section>
+<section id="workflow"><h2>7. A repeatable profiling workflow</h2>
+<ol><li><strong>Define the symptom.</strong> Example: throughput fell 12%, latency increased, or CPU utilization is high while progress is low.</li><li><strong>Establish a baseline.</strong> Run the workload several times; record wall time, throughput, variance, CPU model, BIOS/OS, compiler, and build flags.</li><li><strong>Choose the first-pass profile.</strong> Start with hotspots and call stacks. Avoid collecting every trace and counter at once.</li><li><strong>Form a hypothesis.</strong> Is the hot path compute-heavy, memory-latency-bound, bandwidth-bound, synchronization-limited, or blocked on I/O?</li><li><strong>Collect targeted evidence.</strong> Use an appropriate hardware-event, threading, memory, or system profile.</li><li><strong>Inspect source and assembly.</strong> Correlate the sampled line with generated instructions, optimization level, vectorization, and data layout.</li><li><strong>Change one variable.</strong> Keep the experiment interpretable.</li><li><strong>Re-benchmark.</strong> Confirm improvement on the same input and conditions; check regressions and energy if relevant.</li></ol>
+</section>
+<section id="signals"><h2>8. Reading performance signals</h2>
+<figure><img alt="Performance signals: IPC, cache, branches, memory, and thread behavior" src="assets/cpu-performance-signals.svg"/><figcaption>Metrics are clues. Interpret them together with workload behavior and the processor's event definitions.</figcaption></figure>
+<h3>IPC and CPI</h3><p>Instructions per cycle (IPC) and cycles per instruction (CPI) are aggregate indicators. Low IPC can reflect dependency chains, memory stalls, branch mispredictions, front-end limitations, or insufficient parallelism. High IPC is not automatically optimal: instruction count, frequency, and total elapsed time matter.</p>
+<h3>Cache misses and memory latency</h3><p>A cache-miss event is not a direct stopwatch for application delay. Misses may overlap with useful work, and event definitions differ. Look for a consistent pattern: high memory-related stalls, poor locality, remote NUMA access, or low bandwidth utilization relative to the platform's capability.</p>
+<h3>Branch behavior</h3><p>Branch misprediction can waste speculative work and redirect the pipeline. Investigate hot branches and input-dependent behavior; do not assume every branch miss is removable or worth trading for a larger branchless sequence.</p>
+<h3>Thread utilization</h3><p>More threads do not guarantee more throughput. Oversubscription, lock contention, false sharing, serial regions, and NUMA placement can limit scaling. Thread timelines help distinguish “busy” from “making useful progress.”</p>
+<h3>Power and frequency</h3><p>Performance must be interpreted with frequency, thermal, and power conditions. A run affected by background load, power limits, thermal throttling, or different boost behavior is not a clean comparison.</p>
+</section>
+<section id="linux-lab"><h2>9. Linux hands-on lab: profile a small C/C++ workload</h2>
+<p>Compile with symbols and frame pointers for easier source and call-stack correlation. Keep optimization enabled if profiling production-like behavior; a separate debug build can help validate logic.</p>
+<pre><code>gcc -O2 -g -fno-omit-frame-pointer workload.c -o workload
+
+# Verify binary and symbols
+file ./workload
+readelf -h ./workload
+nm -C ./workload | head
+
+# Establish baseline
+/usr/bin/time -v ./workload
+
+# Generic Linux perf first-pass (if permitted)
+perf stat -r 5 ./workload
+perf record -g -- ./workload
+perf report</code></pre>
+<p>Then profile the same executable with uProf or VTune on a supported target. Export the hotspot report and compare:</p><ul><li>Top functions and inclusive/exclusive cost</li><li>Call-stack shape and source-line mapping</li><li>CPU time versus wall-clock time</li><li>Event evidence and its sampling period</li><li>Run-to-run variability and profiler overhead</li></ul>
+<p>For system-level performance work, also record CPU affinity, NUMA placement, memory configuration, governor/power policy, and whether the run is inside a VM or container. These conditions can materially affect measurements.</p>
+</section>
+<section id="pitfalls"><h2>10. Common profiling mistakes</h2>
+<ul><li><strong>Optimizing the largest-looking function:</strong> first verify it dominates elapsed time and is on the critical path.</li><li><strong>Reading event names as universal truths:</strong> counter definitions and availability are processor-specific.</li><li><strong>Comparing different binaries:</strong> compiler version, optimization flags, LTO, PGO, and debug settings alter code generation.</li><li><strong>Ignoring overhead:</strong> tracing and call-stack collection can perturb a workload.</li><li><strong>Trusting one run:</strong> frequency, thermal state, background tasks, and input variability create noise.</li><li><strong>Comparing AMD and Intel metrics directly:</strong> similarly named events may count different architectural conditions.</li><li><strong>Confusing correlation with causation:</strong> a high event count is a lead to investigate, not a complete explanation.</li></ul>
+</section>
+<section id="sample-snapshot"><h2>11. Sample profiler snapshot: counts, instructions, and flame graphs</h2>
+<p>This section uses a <strong>synthetic teaching dataset</strong> created to demonstrate how hotspot data can be read. It is not a capture from AMD uProf or Intel VTune, and the diagrams are not screenshots of either interface. Real report layouts, metric names, event availability, and values depend on tool version, CPU model, collection mode, and configuration.</p>
+<div class="callout"><p><strong>Read the numbers correctly:</strong> “Samples” means sampled observations attributed to a function or instruction address. It does <em>not</em> mean that the instruction executed only that many times. Hardware event counts are separate counters and may be collected in separate or multiplexed passes.</p></div>
+<h3>Example workload: record parser and hash table</h3>
+<p>Assume a multithreaded parser processes a fixed input. In this teaching snapshot, the profiler records 10,000 CPU samples. The function distribution is intentionally shaped to show a parser hotspot, a hash lookup path, allocation cost, and a thread wait.</p>
+<div class="table-wrap"><table><thead><tr><th>Function / stack frame</th><th>Samples</th><th>Share of total</th><th>Interpretation</th></tr></thead><tbody>
+<tr><td><code>parse_records()</code></td><td>5,200</td><td>52.0%</td><td>Largest sampled application path</td></tr>
+<tr><td><code>hash_lookup()</code></td><td>2,700</td><td>27.0%</td><td>Hash and bucket work</td></tr>
+<tr><td><code>allocate_batch()</code></td><td>1,250</td><td>12.5%</td><td>Allocation and initialization</td></tr>
+<tr><td><code>worker_wait()</code></td><td>850</td><td>8.5%</td><td>Wait path observed in samples</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>10,000</strong></td><td><strong>100%</strong></td><td>Illustrative profile only</td></tr>
+</tbody></table></div>
+<h3>Instruction / sampled-IP snapshot</h3>
+<p>In an instruction view, a profiler may associate samples with instruction addresses and map them back to source or disassembly when symbols are available. These rows are illustrative IP sample hits and representative assembly—not a claim about exact compiler output for a real binary.</p>
+<div class="table-wrap"><table><thead><tr><th>Function</th><th>IP / symbol</th><th>Representative instruction</th><th>IP samples</th><th>What to investigate</th></tr></thead><tbody>
+<tr><td><code>parse_records</code></td><td><code>0x4012A0</code></td><td><code>mov eax, [rdi+0x08]</code></td><td>1,240</td><td>Record layout / load locality</td></tr>
+<tr><td><code>parse_records</code></td><td><code>0x4012A4</code></td><td><code>cmp eax, 0x40</code></td><td>710</td><td>Input-dependent path</td></tr>
+<tr><td><code>tokenize</code></td><td><code>0x401410</code></td><td><code>movzx ecx, byte [rsi]</code></td><td>1,850</td><td>Byte scanning and cache behavior</td></tr>
+<tr><td><code>tokenize</code></td><td><code>0x40141A</code></td><td><code>cmp cl, 0x2C</code></td><td>1,150</td><td>Delimiter branch / predictability</td></tr>
+<tr><td><code>normalize</code></td><td><code>0x4015B0</code></td><td><code>add rdx, 0x20</code></td><td>1,350</td><td>Loop work and compiler output</td></tr>
+<tr><td><code>hash_bytes</code></td><td><code>0x402080</code></td><td><code>imul eax, eax, 0x1000193</code></td><td>1,650</td><td>Dependency chain / throughput</td></tr>
+<tr><td><code>bucket_probe</code></td><td><code>0x4021C8</code></td><td><code>cmp [r8], r9</code></td><td>1,050</td><td>Pointer chasing / cache misses</td></tr>
+<tr><code>allocator</code><td><code>libc</code></td><td>allocator internal</td><td>700</td><td>Allocation frequency and batching</td></tr>
+<tr><tr><code>memset</code><td><code>libc</code></td><td>vectorized store</td><td>550</td><td>Initialization volume</td></tr>
+<tr><td><code>worker_wait</code></td><td><code>runtime</code></td><td>futex / wait path</td><td>850</td><td>Synchronization and load balance</td></tr>
+</tr></tbody></table></div>
+<p>To produce a real instruction table, collect a profile with symbols/debug information, open the instruction or source view, and export the report available in your installed tool version. Validate that the binary, build ID, and source revision match the captured profile.</p>
+<h3>Flame graph: AMD uProf-style interpretation</h3>
+<figure><img alt="Synthetic AMD uProf-style flame graph illustrating sample counts by stack frame" src="assets/sample-flamegraph-uprof.svg"/><figcaption>Illustrative flame visualization only. The width encodes the synthetic sample count; colors are decorative and do not represent uProf's official UI.</figcaption></figure>
+<p>Start at the bottom of the stack and follow wider frames upward. The broad <code>parse_records</code> path suggests it deserves attention, but the next step is to expand its children and inspect the hot leaf functions. A wide parent can simply aggregate many less-expensive callees.</p>
+<h3>Flame graph: Intel VTune-style interpretation</h3>
+<figure><img alt="Same synthetic call tree shown as an Intel VTune-style flame graph" src="assets/sample-flamegraph-vtune.svg"/><figcaption>Same underlying teaching dataset, redrawn for comparison. This is not a VTune screenshot or exported result.</figcaption></figure>
+<p>The two views deliberately use the same call-tree proportions. Vendor tools may use different terminology, grouping, call-stack handling, and metrics; compare the underlying question and collection method rather than assuming identical report columns.</p>
+<h3>Illustrative counter snapshot</h3>
+<div class="table-wrap"><table><thead><tr><th>Metric (example)</th><th>Example count</th><th>How to interpret cautiously</th></tr></thead><tbody>
+<tr><td>CPU cycles</td><td>4.80 billion</td><td>Compare only under controlled frequency and workload conditions</td></tr>
+<tr><td>Retired instructions</td><td>6.24 billion</td><td>Instruction count is not the same as sampled IP hits</td></tr>
+<tr><td>IPC (derived)</td><td>1.30</td><td>Retired instructions ÷ cycles; aggregate, not a diagnosis</td></tr>
+<tr><td>L1 data-cache miss events</td><td>18.2 million</td><td>Event definition is CPU-specific; not every miss stalls</td></tr>
+<tr><td>Branch-misprediction events</td><td>22.6 million</td><td>Use supported event definitions and consider workload branches</td></tr>
+<tr><td>Thread wait samples</td><td>850</td><td>Sampling of wait path does not directly equal total blocked time</td></tr>
+</tbody></table></div>
+<p>These counter values are invented for instruction and report-reading practice. They are not a head-to-head AMD-versus-Intel benchmark. Do not compare raw event counts between CPU vendors unless event semantics, collection scope, workload, and normalization are demonstrably equivalent.</p>
+</section>
+<section id="conclusion"><h2>12. Conclusion</h2><p>AMD uProf and Intel VTune Profiler are powerful tools for turning performance symptoms into evidence. The most effective workflow is vendor-aware but tool-agnostic: start with a reproducible benchmark, find hotspots, collect targeted data, inspect the generated code and system behavior, and validate every optimization experimentally.</p><p>A profiler report is not the finish line. The finish line is a measurable improvement that survives repeatable testing and is explainable at the software and hardware levels.</p></section>
+<section id="references"><h2>13. References and further reading</h2><ul>
+<li><a href="https://www.amd.com/en/developer/uprof.html" rel="noopener" target="_blank">AMD uProf official product page and current feature matrix</a></li>
+<li><a href="https://docs.amd.com/r/en-US/57368-uProf-user-guide" rel="noopener" target="_blank">AMD uProf User Guide (current release)</a></li>
+<li><a href="https://docs.amd.com/r/en-US/68658-uProf-getting-started-guide" rel="noopener" target="_blank">AMD uProf Getting Started Guide</a></li>
+<li><a href="https://www.intel.com/content/www/us/en/docs/vtune-profiler/user-guide/2026-1/overview.html" rel="noopener" target="_blank">Intel VTune Profiler User Guide — Overview</a></li>
+<li><a href="https://www.intel.com/content/www/us/en/docs/vtune-profiler/user-guide/2026-0/threading-analysis.html" rel="noopener" target="_blank">Intel VTune Profiler — Threading Analysis</a></li>
+<li><a href="https://perf.wiki.kernel.org/" rel="noopener" target="_blank">Linux perf documentation and wiki</a></li>
+</ul><p class="small-note">Documentation and feature tables evolve. Consult the user guide for the exact installed release, operating system, processor family, and driver/kernel combination.</p></section>
+<aside class="note related-reading"><h2>Related reading</h2><ul><li><a href="linux-perf-flame-graphs.html">Linux perf and flame graphs</a></li></ul></aside></main>
+<footer><div class="footer-inner"><span>© 2026 Aditya Kumar Singh</span><a href="../techblogs.html">Back to TechBlogs</a></div></footer>
+</body></html>

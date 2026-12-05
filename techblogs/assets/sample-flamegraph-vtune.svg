@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640">
+<rect width="1200" height="640" rx="22" fill="#0b1423"/>
+<text x="34" y="52" fill="#dce8f5" font-family="system-ui" font-size="30" font-weight="700">Intel VTune — illustrative hotspot flame view</text>
+<text x="34" y="88" fill="#8da7c3" font-family="monospace" font-size="18">Same sample distribution | editorial mock-up, not a product screenshot</text>
+<text x="34" y="125" fill="#8da7c3" font-family="monospace" font-size="15">WIDER FRAME = MORE SAMPLES IN THIS STACK FRAME</text>
+<rect x="32.00" y="155" width="1134.00" height="36" rx="4" fill="#9bd4f5" stroke="#0b1423" stroke-width="1"/>
+<text x="40.00" y="178" fill="#101827" font-family="monospace" font-size="15" font-weight="700">main · 10,000</text>
+<rect x="32.00" y="197" width="588.72" height="36" rx="4" fill="#b5def6" stroke="#0b1423" stroke-width="1"/>
+<text x="40.00" y="220" fill="#101827" font-family="monospace" font-size="15" font-weight="700">parse_records · 5,200</text>
+<rect x="32.00" y="239" width="338.80" height="36" rx="4" fill="#75b9e8" stroke="#0b1423" stroke-width="1"/>
+<text x="40.00" y="262" fill="#101827" font-family="monospace" font-size="15" font-weight="700">tokenize · 3,000</text>
+<rect x="32.00" y="281" width="208.16" height="36" rx="4" fill="#5b9ed1" stroke="#0b1423" stroke-width="1"/>
+<text x="40.00" y="304" fill="#101827" font-family="monospace" font-size="15" font-weight="700">scan_byte · 1,850</text>
+<rect x="242.16" y="281" width="128.64" height="36" rx="4" fill="#5b9ed1" stroke="#0b1423" stroke-width="1"/>
+<text x="250.16" y="304" fill="#101827" font-family="monospace" font-size="15" font-weight="700">branch_check · 1,150</text>
+<rect x="372.80" y="239" width="247.92" height="36" rx="4" fill="#75b9e8" stroke="#0b1423" stroke-width="1"/>
+<text x="380.80" y="262" fill="#101827" font-family="monospace" font-size="15" font-weight="700">normalize · 2,200</text>
+<rect x="372.80" y="281" width="151.36" height="36" rx="4" fill="#5b9ed1" stroke="#0b1423" stroke-width="1"/>
+<text x="380.80" y="304" fill="#101827" font-family="monospace" font-size="15" font-weight="700">tolower_loop · 1,350</text>
+<rect x="526.16" y="281" width="94.56" height="36" rx="4" fill="#5b9ed1" stroke="#0b1423" stroke-width="1"/>
+<text x="534.16" y="304" fill="#101827" font-family="monospace" font-size="15" font-weight="700">copy_field · 850</text>
+<rect x="622.72" y="197" width="304.72" height="36" rx="4" fill="#b5def6" stroke="#0b1423" stroke-width="1"/>
+<text x="630.72" y="220" fill="#101827" font-family="monospace" font-size="15" font-weight="700">hash_lookup · 2,700</text>
+<rect x="622.72" y="239" width="185.44" height="36" rx="4" fill="#75b9e8" stroke="#0b1423" stroke-width="1"/>
+<text x="630.72" y="262" fill="#101827" font-family="monospace" font-size="15" font-weight="700">hash_bytes · 1,650</text>
+<rect x="810.16" y="239" width="117.28" height="36" rx="4" fill="#75b9e8" stroke="#0b1423" stroke-width="1"/>
+<text x="818.16" y="262" fill="#101827" font-family="monospace" font-size="15" font-weight="700">bucket_probe · 1,050</text>
+<rect x="929.44" y="197" width="140.00" height="36" rx="4" fill="#b5def6" stroke="#0b1423" stroke-width="1"/>
+<text x="937.44" y="220" fill="#101827" font-family="monospace" font-size="15" font-weight="700">allocate_batch · 1,250</text>
+<rect x="929.44" y="239" width="77.52" height="36" rx="4" fill="#75b9e8" stroke="#0b1423" stroke-width="1"/>
+<text x="937.44" y="262" fill="#101827" font-family="monospace" font-size="15" font-weight="700">malloc · 700</text>
+<rect x="1008.96" y="239" width="60.48" height="36" rx="4" fill="#75b9e8" stroke="#0b1423" stroke-width="1"/>
+<text x="1016.96" y="262" fill="#101827" font-family="monospace" font-size="15" font-weight="700">memset · 550</text>
+<rect x="1071.44" y="197" width="94.56" height="36" rx="4" fill="#b5def6" stroke="#0b1423" stroke-width="1"/>
+<text x="1079.44" y="220" fill="#101827" font-family="monospace" font-size="15" font-weight="700">worker_wai · 850</text>
+<text x="34" y="610" fill="#8da7c3" font-family="system-ui" font-size="17">Synthetic sample profile · same call tree used for both tool illustrations · not captured from a live session</text>
+</svg>
